@@ -2,6 +2,12 @@
 #include "vec.h"
 #include "rlgl.h"
 
+#if defined(PLATFORM_WEB)
+#include <emscripten/emscripten.h>
+#endif
+
+#include <functional>
+
 float angle_wrap(float x)
 {
     float d = fmod(x + M_PI, 2 * M_PI);
@@ -510,7 +516,10 @@ void DrawHistoryGraph(float* history, Rectangle rectangle, const float ymin, flo
     }
 }
 
-// TODO: Gamepad input left and right stick
+void update_callback(void* args)
+{
+    ((std::function<void()>*)args)->operator()();
+}
 
 int main(void)
 {
@@ -532,13 +541,14 @@ int main(void)
     movementparams preset_arcade;
     preset_arcade.acceleration = 1400.0f;
     preset_arcade.deceleration = 1400.0f;
-    preset_arcade.turn_strength = 2.5f;
+    preset_arcade.turn_strength = 3.0f;
     preset_arcade.directional_acceleration = 1.0f;
     preset_arcade.rotation_halflife = 0.15;
     preset_arcade.acceleration_halflife = 0.05f;
     preset_arcade.deceleration_halflife = 0.05f;
     preset_arcade.acceleration_compensation = 1.0f;
     preset_arcade.deceleration_compensation = 1.0f;
+    preset_arcade.rotation_double_spring = false;
     
     movementparams preset_smooth;
     preset_smooth.acceleration = 1200.0f;
@@ -555,7 +565,7 @@ int main(void)
     
     //const int screenWidth = 800;
     //const int screenHeight = 600;
-    const int screenWidth = 1024;
+    const int screenWidth = 1280;
     const int screenHeight = 720;
 
     SetConfigFlags(FLAG_VSYNC_HINT);
@@ -590,9 +600,9 @@ int main(void)
     memset(rot_history, 0, sizeof(float) * HISTORY_NUM);
     memset(ang_history, 0, sizeof(float) * HISTORY_NUM);
 
-    // Character
+    // Update
     
-    while (!WindowShouldClose())
+    auto update_func = [&]()
     {
         // Process left stick
         
@@ -616,7 +626,7 @@ int main(void)
                 GetGamepadAxisMovement(0, GAMEPAD_AXIS_LEFT_X),
                 GetGamepadAxisMovement(0, GAMEPAD_AXIS_LEFT_Y));
             
-            float left_stick_raw_length = length(left_stick_raw);
+            float left_stick_raw_length = min(length(left_stick_raw), 1.0f);
             
             float deadzone = 0.2;
             if (left_stick_raw_length > deadzone)
@@ -649,7 +659,7 @@ int main(void)
                 GetGamepadAxisMovement(0, GAMEPAD_AXIS_RIGHT_X),
                 GetGamepadAxisMovement(0, GAMEPAD_AXIS_RIGHT_Y));
             
-            float right_stick_raw_length = length(right_stick_raw);
+            float right_stick_raw_length = min(length(right_stick_raw), 1.0f);
             
             float deadzone = 0.2;
             if (right_stick_raw_length > deadzone)
@@ -807,11 +817,12 @@ int main(void)
             GuiSliderBar((Rectangle){ screenWidth - 170, 320, 100, 20 }, "deceleration compensation", TextFormat("%5.2f", params.deceleration_compensation), &params.deceleration_compensation, 0.0f, 1.0f);
             GuiSliderBar((Rectangle){ screenWidth - 170, 350, 100, 20 }, "rotation halflife", TextFormat("%5.2f", params.rotation_halflife), &params.rotation_halflife, 0.0f, 0.5f);
             GuiCheckBox((Rectangle){ screenWidth - 190, 380, 20, 20 }, "rotation double spring", &params.rotation_double_spring);
-            GuiCheckBox((Rectangle){ screenWidth - 190, 410, 20, 20 }, "draw history", &draw_history);
-            GuiCheckBox((Rectangle){ screenWidth - 190, 440, 20, 20 }, "draw prediction", &draw_prediction);
             
-            GuiCheckBox((Rectangle){ screenWidth - 190, 470, 20, 20 }, "draw graphs", &draw_graphs);
-            GuiCheckBox((Rectangle){ screenWidth - 190, 500, 20, 20 }, "draw gamepad", &draw_gamepad);
+            GuiCheckBox((Rectangle){ screenWidth - 250, 420, 20, 20 }, "draw history", &draw_history);
+            GuiCheckBox((Rectangle){ screenWidth - 250, 450, 20, 20 }, "draw prediction", &draw_prediction);
+            
+            GuiCheckBox((Rectangle){ screenWidth - 120, 420, 20, 20 }, "draw graphs", &draw_graphs);
+            GuiCheckBox((Rectangle){ screenWidth - 120, 450, 20, 20 }, "draw gamepad", &draw_gamepad);
             
             // Draw History
             
@@ -821,7 +832,7 @@ int main(void)
                 DrawHistoryGraph(vel_history, (Rectangle){ 20, screenHeight - 170, 200, 150 }, 0.0, 325.0, DARKGREEN);
                 if (draw_vel_imm)
                 {
-                    DrawHistoryGraph(vel_imm_history, (Rectangle){ 20, screenHeight - 170, 200, 150 }, 0.0, 325.0, GRAY);                
+                    DrawHistoryGraph(vel_imm_history, (Rectangle){ 20, screenHeight - 170, 200, 150 }, 0.0, 325.0, BEIGE);                
                 }
                 
                 GuiGroupBox((Rectangle){ 240, screenHeight - 170, 200, 150 }, "acceleration");
@@ -853,9 +864,18 @@ int main(void)
                 DrawLineV(gamepadRightPosition, gamepadRightStickPosition, DARKPURPLE);
             }
             
-        EndDrawing();
-        
+        EndDrawing();  
+    };
+
+#if defined(PLATFORM_WEB)
+    std::function<void()> u{update_func};
+    emscripten_set_main_loop_arg(update_callback, &u, 0, 1);
+#else
+    while (!WindowShouldClose())
+    {
+        update_func();
     }
+#endif
 
     CloseWindow();
 
