@@ -381,7 +381,7 @@ void update_movement(
 	track_vel = length(track_vel) > max_vel_mag ? normalize(track_vel, 1e-8f) * max_vel_mag : track_vel;
 
     // Update the actual velocity
-    simple_spring_damper_exact(state.vel, state.acc, next_vel, vel_halflife, dt);
+    simple_spring_damper_exact(state.vel, state.acc, track_vel, vel_halflife, dt);
     
     // Update the intermediate velocity
     state.vel_imm = next_vel;
